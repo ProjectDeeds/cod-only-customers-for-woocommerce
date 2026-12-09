@@ -2,7 +2,7 @@
 /**
  * Plugin Name: COD Only Customers for WooCommerce
  * Description: Limit selected WooCommerce customers to cash on delivery and display a custom checkout notice.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires at least: 6.5
  * Requires PHP: 7.4
  * Author: Ben Dishler, CBT Hospitality Supplies
@@ -19,7 +19,8 @@ defined( 'ABSPATH' ) || exit;
 final class WCCOU_Plugin {
 	const OPTION = 'wccou_settings';
 	const USERS_OPTION = 'wccou_restricted_user_ids';
-	const VERSION = '1.0.4';
+	const USER_FLAG = 'wccou_cod_restricted';
+	const VERSION = '1.0.5';
 
 	private static $instance = null;
 
@@ -36,7 +37,6 @@ final class WCCOU_Plugin {
 
 	public static function activate() {
 		add_option( self::OPTION, self::defaults() );
-		add_option( self::USERS_OPTION, array() );
 	}
 
 	public static function deactivate() {
@@ -81,18 +81,42 @@ final class WCCOU_Plugin {
 		return wp_parse_args( get_option( self::OPTION, array() ), self::defaults() );
 	}
 
-	private function restricted_user_ids() {
+	private function legacy_restricted_user_ids() {
 		return array_values( array_unique( array_filter( array_map( 'absint', (array) get_option( self::USERS_OPTION, array() ) ) ) ) );
 	}
 
-	private function update_restricted_user_ids( $user_ids ) {
-		update_option( self::USERS_OPTION, array_values( array_unique( array_filter( array_map( 'absint', (array) $user_ids ) ) ) ) );
+	private function restriction_meta_key() {
+		global $wpdb;
+		return $wpdb->get_blog_prefix() . self::USER_FLAG;
+	}
+
+	private function user_has_restriction( $user_id, $legacy_ids = null ) {
+		$flag = get_user_meta( $user_id, $this->restriction_meta_key(), true );
+		if ( '' !== $flag ) {
+			return '1' === $flag;
+		}
+
+		return in_array( $user_id, $legacy_ids ?? $this->legacy_restricted_user_ids(), true );
+	}
+
+	/** @return int|false 1 for a saved change, 0 if already set, false on failure. */
+	private function set_user_restriction( $user_id, $restricted ) {
+		if ( $this->user_has_restriction( $user_id ) === $restricted ) {
+			return 0;
+		}
+
+		// Store removals explicitly so they override the legacy list.
+		if ( update_user_option( $user_id, self::USER_FLAG, $restricted ? '1' : '0' ) ) {
+			return 1;
+		}
+
+		return $this->user_has_restriction( $user_id ) === $restricted ? 0 : false;
 	}
 
 	private function is_restricted( $user_id = 0 ) {
 		$settings = $this->settings();
 		$user_id  = $user_id ? absint( $user_id ) : get_current_user_id();
-		return ! empty( $settings['enabled'] ) && $user_id && in_array( $user_id, $this->restricted_user_ids(), true );
+		return ! empty( $settings['enabled'] ) && $user_id && $this->user_has_restriction( $user_id );
 	}
 
 	public function checkout_notice() {
@@ -222,49 +246,75 @@ final class WCCOU_Plugin {
 		$this->redirect_to_settings( $settings['enabled'] ? __( 'COD restrictions enabled.', 'cod-only-customers-for-woocommerce' ) : __( 'COD restrictions paused.', 'cod-only-customers-for-woocommerce' ) );
 	}
 
+	private function parse_user_id( $value ) {
+		if ( ! is_string( $value ) || ! preg_match( '/\A[0-9]+\z/', $value ) ) {
+			return 0;
+		}
+
+		$id = (int) $value;
+		return (string) $id === ltrim( $value, '0' ) ? $id : 0;
+	}
+
 	public function handle_add_users() {
 		$this->verify_management_permission();
 		check_admin_referer( 'wccou_add_users' );
-		$raw_ids = isset( $_POST['user_ids'] ) ? sanitize_textarea_field( wp_unslash( $_POST['user_ids'] ) ) : '';
-		$tokens  = preg_split( '/[\s,]+/', trim( $raw_ids ), -1, PREG_SPLIT_NO_EMPTY );
+		// Validate the original tokens so sanitization cannot turn malformed text into an ID.
+		$raw_ids = isset( $_POST['user_ids'] ) && is_string( $_POST['user_ids'] ) ? wp_unslash( $_POST['user_ids'] ) : '';
+		$tokens = preg_split( '/[\s,]+/', $raw_ids, -1, PREG_SPLIT_NO_EMPTY );
+		$ids = array();
 		foreach ( $tokens as $token ) {
-			if ( ! ctype_digit( $token ) || (int) $token < 1 || strlen( ltrim( $token, '0' ) ) > strlen( (string) PHP_INT_MAX ) || ( strlen( ltrim( $token, '0' ) ) === strlen( (string) PHP_INT_MAX ) && strcmp( ltrim( $token, '0' ), (string) PHP_INT_MAX ) > 0 ) ) {
+			$id = $this->parse_user_id( $token );
+			if ( ! $id ) {
 				$this->redirect_to_settings( __( 'Use positive numeric user IDs separated by commas or spaces. No users were added.', 'cod-only-customers-for-woocommerce' ), 'error' );
 			}
+			$ids[] = $id;
 		}
-		$ids = array_values( array_unique( array_map( 'intval', $tokens ) ) );
+		$ids = array_unique( $ids );
 		if ( empty( $ids ) ) {
 			$this->redirect_to_settings( __( 'Enter at least one valid user ID.', 'cod-only-customers-for-woocommerce' ), 'error' );
 		}
-		$restricted_ids = $this->restricted_user_ids();
 		$added = 0;
 		$invalid = array();
+		$failed = array();
 		foreach ( $ids as $user_id ) {
 			$user = get_userdata( $user_id );
 			if ( ! $user ) {
 				$invalid[] = $user_id;
 				continue;
 			}
-			if ( ! in_array( $user_id, $restricted_ids, true ) ) {
-				$restricted_ids[] = $user_id;
-				++$added;
+			$result = $this->set_user_restriction( $user_id, true );
+			if ( false === $result ) {
+				$failed[] = $user_id;
+			} else {
+				$added += $result;
 			}
 		}
-		$this->update_restricted_user_ids( $restricted_ids );
 		/* translators: %d: Number of users added to the restriction list. */
-		$message = $added ? sprintf( _n( '%d user added to the restriction list.', '%d users added to the restriction list.', $added, 'cod-only-customers-for-woocommerce' ), $added ) : __( 'Those users are already in the restriction list.', 'cod-only-customers-for-woocommerce' );
+		$message = sprintf( _n( '%d user added to the restriction list.', '%d users added to the restriction list.', $added, 'cod-only-customers-for-woocommerce' ), $added );
+		if ( 0 === $added && empty( $failed ) && count( $invalid ) < count( $ids ) ) {
+			$message = __( 'Those users are already in the restriction list.', 'cod-only-customers-for-woocommerce' );
+		}
 		if ( ! empty( $invalid ) ) {
 			/* translators: %s: Comma-separated list of user IDs that were not found. */
 			$message .= ' ' . sprintf( __( 'User IDs not found: %s.', 'cod-only-customers-for-woocommerce' ), implode( ', ', $invalid ) );
 		}
-		$this->redirect_to_settings( $message, $invalid ? 'warning' : 'success' );
+		if ( $failed ) {
+			/* translators: %s: Comma-separated list of user IDs whose restrictions could not be saved. */
+			$message .= ' ' . sprintf( __( 'Could not save restrictions for these user IDs. Please try again: %s.', 'cod-only-customers-for-woocommerce' ), implode( ', ', $failed ) );
+		}
+		$this->redirect_to_settings( $message, $failed ? 'error' : ( $invalid ? 'warning' : 'success' ) );
 	}
 
 	public function handle_remove_user() {
 		$this->verify_management_permission();
 		check_admin_referer( 'wccou_remove_user' );
-		$user_id  = isset( $_POST['user_id'] ) ? absint( $_POST['user_id'] ) : 0;
-		$this->update_restricted_user_ids( array_diff( $this->restricted_user_ids(), array( $user_id ) ) );
+		$user_id = $this->parse_user_id( isset( $_POST['user_id'] ) ? wp_unslash( $_POST['user_id'] ) : '' );
+		if ( ! $user_id ) {
+			$this->redirect_to_settings( __( 'Enter a positive whole-number user ID to remove a restriction.', 'cod-only-customers-for-woocommerce' ), 'error' );
+		}
+		if ( get_userdata( $user_id ) && false === $this->set_user_restriction( $user_id, false ) ) {
+			$this->redirect_to_settings( __( 'Could not remove the restriction. Please try again.', 'cod-only-customers-for-woocommerce' ), 'error' );
+		}
 		$this->redirect_to_settings( __( 'User removed from the restriction list.', 'cod-only-customers-for-woocommerce' ) );
 	}
 
@@ -281,24 +331,26 @@ final class WCCOU_Plugin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'cod-only-customers-for-woocommerce' ) );
 		}
-		$settings       = $this->settings();
-		$restricted_ids  = $this->restricted_user_ids();
-		$users           = array();
+		$settings = $this->settings();
+		$legacy_ids = $this->legacy_restricted_user_ids();
+		$flagged_ids = get_users(
+			array(
+				'blog_id'    => 0,
+				'fields'     => 'ID',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin-only query scoped to this site's COD flag.
+				'meta_key'   => $this->restriction_meta_key(),
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Exclude cleared restrictions.
+				'meta_value' => '1',
+			)
+		);
+		$restricted_ids = array_unique( array_merge( $legacy_ids, $flagged_ids ) );
+		cache_users( $restricted_ids );
+		$restricted_rows = array();
 		foreach ( $restricted_ids as $user_id ) {
 			$user = get_userdata( $user_id );
-			if ( $user ) {
-				$users[] = $user;
+			if ( $user && $this->user_has_restriction( (int) $user_id, $legacy_ids ) ) {
+				$restricted_rows[] = $this->customer_data( $user );
 			}
-		}
-		$restricted_rows = array();
-		foreach ( $users as $user ) {
-			$restricted_rows[] = $this->customer_data( $user );
-		}
-
-		/* Remove stale IDs so this table always represents active restrictions only. */
-		$valid_ids = wp_list_pluck( $restricted_rows, 'id' );
-		if ( $restricted_ids !== $valid_ids ) {
-			$this->update_restricted_user_ids( $valid_ids );
 		}
 		?>
 <div class="wrap wccou-wrap">

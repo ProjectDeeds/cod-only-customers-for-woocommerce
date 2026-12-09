@@ -3,10 +3,10 @@ Contributors: Ben Dishler, CBT Hospitality Supplies
 Author URI: https://bendishler.com
 Tags: woocommerce, cash on delivery, checkout, payment restrictions
 Requires at least: 6.5
-Tested up to: 7.1.3
+Tested up to: 7.2.0
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +15,10 @@ Limit selected logged-in customers to cash on delivery and display a custom chec
 == Description ==
 
 Manage an independent list of WordPress user IDs under WooCommerce > COD Only Customers. Add users by ID, view company, username and email, remove users individually, and enable or pause restrictions.
+
+Restriction changes are stored per user and per site using WordPress APIs, so administrators can edit different customers independently.
+
+Adding or removing restrictions requires positive whole-number user IDs. A malformed ID causes the entire bulk addition to be rejected before any restrictions change.
 
 The configurable plain-text notice is printed above classic checkout and the Checkout Block using wc_print_notice(). Payment gateway filtering also applies to AJAX and the Store API.
 
@@ -38,13 +42,22 @@ Listed customers have no available payment gateway. WooCommerce's shipping and v
 = Can I hide the notice? =
 Yes. Save an empty notice.
 
+= Will an update keep my COD-only customers? =
+Yes. Updating preserves existing restrictions and changes already saved using per-user storage. Removing a restriction takes precedence over the customer's entry in the old list.
+
 = Does deactivation remove settings? =
-Deactivation preserves the customer list and notice, but switches COD restrictions off. Customers regain their normally available payment methods. Reactivation leaves restrictions paused until you enable them again. Deleting the plugin removes its two options on the current site.
+Deactivation preserves the customer list and notice, but switches COD restrictions off. Customers regain their normally available payment methods. Reactivation leaves restrictions paused until you enable them again. Deleting the plugin removes its settings and restriction data on the current site.
 
 == Changelog ==
 
+= 1.0.5 =
+* Save restriction changes per user and per site through WordPress APIs so simultaneous edits to different customers can save independently. Preserve existing restrictions on update and honor removals from older lists.
+* Apply the same ID validation to add and remove forms. Reject a bulk addition if it contains a malformed ID.
+* Remove both legacy and per-user restriction data for the current site when the plugin is deleted.
+* Tested working up to 7.2.0.
+
 = 1.0.4 =
-* Update tested WordPress version to 7.1.3.
+* Tested working up to 7.1.3.
 
 = 1.0.3 =
 * Tested working up to 7.1.2

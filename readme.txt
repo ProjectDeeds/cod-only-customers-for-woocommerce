@@ -6,7 +6,7 @@ Requires at least: 6.5
 Tested up to: 7.2.0
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,9 @@ Yes. Updating preserves existing restrictions and changes already saved using pe
 Deactivation preserves the customer list and notice, but switches COD restrictions off. Customers regain their normally available payment methods. Reactivation leaves restrictions paused until you enable them again. Deleting the plugin removes its settings and restriction data on the current site.
 
 == Changelog ==
+
+= 1.0.6 =
+* Fix the Open WooCommerce Orders link for both High-Performance Order Storage (HPOS) and legacy order storage. The link opens in a new tab and displays an external-link arrow.
 
 = 1.0.5 =
 * Save restriction changes per user and per site through WordPress APIs so simultaneous edits to different customers can save independently. Preserve existing restrictions on update and honor removals from older lists.

@@ -17,6 +17,16 @@
 	box-shadow: 0 8px 20px rgba(13, 89, 242, .18);
 }
 
+.wccou-wrap .wccou-orders-link-icon {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	margin-inline-start: 1px;
+	font-size: 12px;
+	vertical-align: middle;
+	text-decoration: none;
+}
+
 .wccou-hero .dashicons {
 	font-size: 38px;
 	width: 38px;

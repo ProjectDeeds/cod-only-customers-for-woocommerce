@@ -1,5 +1,5 @@
 # COD Only Customers for WooCommerce
-Version: 1.0.5
+Version: 1.0.6
 
 Tested up to: 7.2
 
@@ -33,6 +33,10 @@ Adding or removing restrictions requires positive whole-number user IDs. A malfo
 Block payment filtering follows the [WooCommerce extension callback API](https://developer.woocommerce.com/docs/block-development/extensible-blocks/cart-and-checkout-blocks/checkout-payment-methods/filtering-payment-methods/), alongside server-side gateway filtering.
 
 ## Changelog
+
+### 1.0.6
+
+- Fix the Open WooCommerce Orders link for both High-Performance Order Storage (HPOS) and legacy order storage. The link opens in a new tab and displays an external-link arrow.
 
 ### 1.0.5
 

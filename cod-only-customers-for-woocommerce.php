@@ -2,7 +2,7 @@
 /**
  * Plugin Name: COD Only Customers for WooCommerce
  * Description: Limit selected WooCommerce customers to cash on delivery and display a custom checkout notice.
- * Version: 1.0.5
+ * Version: 1.0.6
  * Requires at least: 6.5
  * Requires PHP: 7.4
  * Author: Ben Dishler, CBT Hospitality Supplies
@@ -20,7 +20,7 @@ final class WCCOU_Plugin {
 	const OPTION = 'wccou_settings';
 	const USERS_OPTION = 'wccou_restricted_user_ids';
 	const USER_FLAG = 'wccou_cod_restricted';
-	const VERSION = '1.0.5';
+	const VERSION = '1.0.6';
 
 	private static $instance = null;
 
@@ -386,7 +386,19 @@ final class WCCOU_Plugin {
     </form>
     <section class="wccou-card">
         <h2><?php esc_html_e( 'COD Only Customers', 'cod-only-customers-for-woocommerce' ); ?></h2>
-        <p><?php esc_html_e( 'Enter one or more WordPress user IDs, separated by commas. Use WooCommerce Orders to look up customer information.', 'cod-only-customers-for-woocommerce' ); ?> <a href="<?php echo esc_url( admin_url( 'admin.php?page=wc-orders' ) ); ?>"><?php esc_html_e( 'Open WooCommerce Orders', 'cod-only-customers-for-woocommerce' ); ?></a></p>
+        <?php
+        $orders_path = class_exists( \Automattic\WooCommerce\Utilities\OrderUtil::class )
+            && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()
+            ? 'admin.php?page=wc-orders'
+            : 'edit.php?post_type=shop_order';
+        ?>
+        <p>
+            <?php esc_html_e( 'Enter one or more WordPress user IDs, separated by commas. Use WooCommerce Orders to look up customer information.', 'cod-only-customers-for-woocommerce' ); ?>
+            <a href="<?php echo esc_url( admin_url( $orders_path ) ); ?>" target="_blank" rel="noopener">
+                <?php esc_html_e( 'Open WooCommerce Orders', 'cod-only-customers-for-woocommerce' ); ?><span class="dashicons dashicons-external wccou-orders-link-icon" aria-hidden="true"></span>
+                <span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'cod-only-customers-for-woocommerce' ); ?></span>
+            </a>
+        </p>
         <form class="wccou-user-id-entry" method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=cod-only-customers-for-woocommerce' ) ); ?>"><?php wp_nonce_field( 'wccou_add_users' ); ?><input type="hidden" name="wccou_action" value="add_users"><label for="wccou-user-ids"><?php esc_html_e( 'User IDs to restrict', 'cod-only-customers-for-woocommerce' ); ?></label>
             <div class="wccou-entry-controls"><input id="wccou-user-ids" name="user_ids" type="text" inputmode="numeric" autocomplete="off" required placeholder="<?php esc_attr_e( 'Example: 24, 56, 89', 'cod-only-customers-for-woocommerce' ); ?>"><button type="submit" class="button button-primary"><?php esc_html_e( 'Add users', 'cod-only-customers-for-woocommerce' ); ?></button></div>
         </form>
